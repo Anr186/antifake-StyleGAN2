@@ -35,7 +35,8 @@ def project(
     noise_ramp_length          = 0.75,
     regularize_noise_weight    = 1e5,
     verbose                    = False,
-    device: torch.device
+    device: torch.device,
+    outdir: str
 ):
     assert target.shape == (G.img_channels, G.img_resolution, G.img_resolution)
 
@@ -117,6 +118,14 @@ def project(
         optimizer.zero_grad(set_to_none=True)
         loss.backward()
         optimizer.step()
+
+        if (step + 1) % 50 == 0:
+            with torch.no_grad():
+                synth_image = G.synthesis(ws, noise_mode='const')
+                synth_image = (synth_image + 1) * (255/2)
+                synth_image = synth_image.permute(0, 2, 3, 1).clamp(0, 255).to(torch.uint8)[0].cpu().numpy()
+                PIL.Image.fromarray(synth_image, 'RGB').save(f'{outdir}/proj_step_{step+1:04d}.png')
+
         logprint(f'step {step+1:>4d}/{num_steps}: dist {dist:<4.2f} loss {float(loss):<5.2f}')
 
         # Save projected W for each optimization step.
@@ -179,7 +188,8 @@ def run_projection(
         target=torch.tensor(target_uint8.transpose([2, 0, 1]), device=device), # pylint: disable=not-callable
         num_steps=num_steps,
         device=device,
-        verbose=True
+        verbose=True, 
+        outdir=outdir
     )
     print (f'Elapsed: {(perf_counter()-start_time):.1f} s')
 
